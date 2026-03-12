@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beautiful Evocative Minds — Architecture</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #0a0a0f;
+    color: #c8c8d0;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  h1 {
+    text-align: center;
+    font-size: 1.6rem;
+    font-weight: 300;
+    letter-spacing: 0.08em;
+    color: #e0d8c8;
+    padding: 2rem 1rem 0.5rem;
+  }
+  .subtitle {
+    text-align: center;
+    font-size: 0.85rem;
+    color: #7a7a88;
+    margin-bottom: 1.5rem;
+    font-style: italic;
+  }
+
+  /* SVG canvas */
+  svg.connections {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+  svg.connections line {
+    stroke-width: 1.5;
+    fill: none;
+    opacity: 0.25;
+    transition: opacity 0.3s;
+  }
+  svg.connections .feedback { stroke: #d4a56a; stroke-dasharray: 6 4; }
+  svg.connections .dataflow { stroke: #6a9fd4; }
+  svg.connections .moderation { stroke: #8fd46a; }
+  svg.connections .enrichment { stroke: #d46a9f; }
+  svg.connections .logging { stroke: #9f6ad4; stroke-dasharray: 3 3; }
+
+  /* Layout container */
+  .diagram-wrap {
+    position: relative;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 1rem 2rem 4rem;
+  }
+
+  /* Row containers for layout */
+  .row {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    margin-bottom: 40px;
+    position: relative;
+    z-index: 2;
+  }
+  .row-label {
+    position: absolute;
+    left: -10px;
+    top: 50%;
+    transform: translateY(-50%) rotate(-90deg);
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: #3a3a48;
+    white-space: nowrap;
+    z-index: 1;
+  }
+
+  /* Nodes */
+  .node {
+    border-radius: 10px;
+    padding: 0.9rem 1.1rem;
+    cursor: pointer;
+    z-index: 2;
+    transition: transform 0.2s, box-shadow 0.3s, border-color 0.3s;
+    border: 1px solid transparent;
+    width: 230px;
+    flex-shrink: 0;
+  }
+  .node.wide { width: 280px; }
+  .node.narrow { width: 195px; }
+  .node:hover {
+    transform: scale(1.05);
+    z-index: 10;
+  }
+  .node h3 {
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+  }
+  .node p {
+    font-size: 0.7rem;
+    line-height: 1.45;
+    opacity: 0.8;
+  }
+
+  /* Node types */
+  .node.agent {
+    background: linear-gradient(135deg, #1a1a2e, #16213e);
+    border-color: #2a3a5e;
+  }
+  .node.agent:hover { border-color: #4a6a9e; box-shadow: 0 0 20px rgba(74,106,158,0.3); }
+  .node.agent h3 { color: #7eb8e0; }
+
+  .node.mind {
+    background: linear-gradient(135deg, #1e1a2e, #261640);
+    border-color: #3a2a5e;
+  }
+  .node.mind:hover { border-color: #6a4a9e; box-shadow: 0 0 20px rgba(106,74,158,0.3); }
+  .node.mind h3 { color: #b08ae0; }
+
+  .node.skill {
+    background: linear-gradient(135deg, #1a2e1e, #163e20);
+    border-color: #2a5e3a;
+  }
+  .node.skill:hover { border-color: #4a9e6a; box-shadow: 0 0 20px rgba(74,158,106,0.3); }
+  .node.skill h3 { color: #7ee0a0; }
+
+  .node.process {
+    background: linear-gradient(135deg, #2e2a1a, #3e3016);
+    border-color: #5e4a2a;
+  }
+  .node.process:hover { border-color: #9e7a4a; box-shadow: 0 0 20px rgba(158,122,74,0.3); }
+  .node.process h3 { color: #e0c87e; }
+
+  .node.artifact {
+    background: linear-gradient(135deg, #2e1a1e, #3e1620);
+    border-color: #5e2a3a;
+  }
+  .node.artifact:hover { border-color: #9e4a6a; box-shadow: 0 0 20px rgba(158,74,106,0.3); }
+  .node.artifact h3 { color: #e08aaa; }
+
+  /* Detail panel */
+  .detail-panel {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #12121a;
+    border-top: 1px solid #2a2a3a;
+    padding: 1.2rem 2rem;
+    z-index: 100;
+    transform: translateY(100%);
+    transition: transform 0.3s ease;
+    max-height: 40vh;
+    overflow-y: auto;
+  }
+  .detail-panel.visible { transform: translateY(0); }
+  .detail-panel h2 {
+    font-size: 1.1rem;
+    font-weight: 500;
+    margin-bottom: 0.5rem;
+    color: #e0d8c8;
+  }
+  .detail-panel .connections-list {
+    font-size: 0.82rem;
+    line-height: 1.7;
+    column-count: 2;
+    column-gap: 2rem;
+  }
+  .detail-panel .connections-list span.arrow { color: #5a5a6a; margin: 0 0.3rem; }
+  .detail-panel .conn-out { color: #d4a56a; }
+  .detail-panel .conn-in { color: #6a9fd4; }
+  .detail-panel .close-btn {
+    position: absolute;
+    top: 1rem;
+    right: 1.5rem;
+    background: none;
+    border: none;
+    color: #7a7a88;
+    font-size: 1.2rem;
+    cursor: pointer;
+  }
+  .detail-panel .close-btn:hover { color: #c8c8d0; }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 1.2rem;
+    font-size: 0.7rem;
+    color: #6a6a78;
+    padding: 0.5rem 2rem 1.5rem;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .legend-line {
+    width: 24px;
+    height: 2px;
+  }
+  .legend-line.feedback { background: #d4a56a; }
+  .legend-line.dataflow { background: #6a9fd4; }
+  .legend-line.moderation { background: #8fd46a; }
+  .legend-line.enrichment { background: #d46a9f; }
+  .legend-line.logging { background: #9f6ad4; }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  .legend-dot.agent { background: #2a3a5e; border: 1px solid #4a6a9e; }
+  .legend-dot.mind { background: #3a2a5e; border: 1px solid #6a4a9e; }
+  .legend-dot.skill { background: #2a5e3a; border: 1px solid #4a9e6a; }
+  .legend-dot.process { background: #5e4a2a; border: 1px solid #9e7a4a; }
+  .legend-dot.artifact { background: #5e2a3a; border: 1px solid #9e4a6a; }
+
+  /* Highlighted state */
+  .node.dimmed { opacity: 0.15; }
+  svg.connections.highlighting line { opacity: 0.06; }
+  svg.connections.highlighting line.highlighted { opacity: 0.7; stroke-width: 2.5; }
+
+  /* Arrow markers */
+  svg.connections marker path { stroke: none; }
+</style>
+</head>
+<body>
+<h1>Beautiful Evocative Minds</h1>
+<p class="subtitle">Architecture — Components and Feedback Loops</p>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot agent"></div> Agent</div>
+  <div class="legend-item"><div class="legend-dot mind"></div> Repository</div>
+  <div class="legend-item"><div class="legend-dot skill"></div> Skill</div>
+  <div class="legend-item"><div class="legend-dot process"></div> Process</div>
+  <div class="legend-item"><div class="legend-dot artifact"></div> Artifact</div>
+  <div class="legend-item"><div class="legend-line dataflow"></div> Data flow</div>
+  <div class="legend-item"><div class="legend-line feedback" style="background: repeating-linear-gradient(90deg, #d4a56a 0 6px, transparent 6px 10px);"></div> Feedback</div>
+  <div class="legend-item"><div class="legend-line moderation"></div> Moderation</div>
+  <div class="legend-item"><div class="legend-line enrichment"></div> Enrichment</div>
+  <div class="legend-item"><div class="legend-line logging" style="background: repeating-linear-gradient(90deg, #9f6ad4 0 3px, transparent 3px 6px);"></div> Logging</div>
+</div>
+
+<div class="diagram-wrap" id="diagram">
+  <svg class="connections" id="svg"></svg>
+
+  <!-- ROW 1: AGENTS -->
+  <div class="row" id="row-agents">
+    <div class="node agent" id="weaver" data-label="Weaver">
+      <h3>Weaver</h3>
+      <p>Human agent, architect, interlocutor. Opens every exchange. Provides sources, annotations, interpretive direction.</p>
+    </div>
+    <div class="node agent" id="manju" data-label="Manju">
+      <h3>Manju</h3>
+      <p>Co-researcher, observer, moderator. Tavistock-informed group dynamics. Self-observing, self-developing.</p>
+    </div>
+    <div class="node mind wide" id="minds-repo" data-label="Minds Repository">
+      <h3>Minds Repository</h3>
+      <p>Cognitive portraits: Bergson, Heraclitus, Borges, Simondon, Weaver-persona, Manju-persona. 14-section architecture. Thinking partners with full inhabitation.</p>
+    </div>
+  </div>
+
+  <!-- ROW 2: SKILLS -->
+  <div class="row" id="row-skills">
+    <div class="node skill" id="persona-enrichment" data-label="Persona Enrichment Skill">
+      <h3>Persona Enrichment</h3>
+      <p>Creation and enrichment pipeline. Scoping, base build, depth build, two-phase method, source processing, integration, test run.</p>
+    </div>
+    <div class="node skill" id="dialogue-skill" data-label="Dialogue Skill">
+      <h3>Dialogue Skill</h3>
+      <p>1-on-1 exchanges: Weaver + Mind, Manju as observer. Three voices, close-of-dialogue sequence, enrichment feedback.</p>
+    </div>
+    <div class="node skill" id="multilogue-skill" data-label="Multilogue Skill">
+      <h3>Multilogue Skill</h3>
+      <p>Multi-Mind exchanges. Round structure, recency-weighted attention, directional cues. Cross-Mind isolation. Group psychodynamics.</p>
+    </div>
+    <div class="node skill narrow" id="candidate-logging" data-label="Candidate Logging Skill">
+      <h3>Candidate Logging</h3>
+      <p>Always active. Passive capture of enrichment candidates from any session. Notification at 5+ unprocessed.</p>
+    </div>
+  </div>
+
+  <!-- ROW 3: LIVE PROCESSES -->
+  <div class="row" id="row-processes">
+    <div class="node process" id="enrichment-session" data-label="Enrichment Session">
+      <h3>Enrichment Session</h3>
+      <p>Source processing, integration into persona sections, enrichment log update. Two-phase method: evidence-grounded then interpretive.</p>
+    </div>
+    <div class="node process" id="dialogue-process" data-label="Live Dialogue">
+      <h3>Live Dialogue</h3>
+      <p>Weaver opens. Mind responds in character with parenthetical self-reflection. Manju observes. Close: notes, reflection, feedback.</p>
+    </div>
+    <div class="node process" id="multilogue-process" data-label="Live Multilogue">
+      <h3>Live Multilogue</h3>
+      <p>Rounds opened by Weaver. 2–5 Minds in character. Active listening. Manju moderates. Close sequence per Mind.</p>
+    </div>
+    <div class="node process narrow" id="test-deployment" data-label="Test Deployment">
+      <h3>Test Deployment</h3>
+      <p>Short dialogue after creation or enrichment. Phenomenological test: does the Mind feel right?</p>
+    </div>
+  </div>
+
+  <!-- ROW 4: ARTIFACTS -->
+  <div class="row" id="row-artifacts">
+    <div class="node artifact" id="source-material" data-label="Source Material">
+      <h3>Source Material</h3>
+      <p>Annotated PDFs, texts, passages, Weaver's reflections. Processed through candidate logging and enrichment pipeline.</p>
+    </div>
+    <div class="node artifact wide" id="persona-file" data-label="Cognitive Portrait (14 sections)">
+      <h3>Cognitive Portrait</h3>
+      <p>14-section living document. 1–7: intellectual skeleton. 8–11: depth (formative pressures, psychological substrate, linguistic microstructure, relational hypotheses). 12: deployment. 13: Weaver's layer. 14: enrichment log.</p>
+    </div>
+    <div class="node artifact" id="transcripts" data-label="Transcripts (Meetings with Remarkable Minds)">
+      <h3>Transcripts</h3>
+      <p>Full records of dialogues and multilogues. Manju's notes, Mind self-reflections, enrichment feedback. Legitimate cross-Mind knowledge.</p>
+    </div>
+    <div class="node artifact narrow" id="candidate-sources" data-label="Candidate Sources">
+      <h3>Candidate Sources</h3>
+      <p>Per-Mind log of unprocessed enrichment candidates from dialogues, multilogues, and text processing.</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- Detail panel -->
+<div class="detail-panel" id="detail">
+  <button class="close-btn" onclick="closeDetail()">✕</button>
+  <h2 id="detail-title"></h2>
+  <div class="connections-list" id="detail-body"></div>
+</div>
+
+<script>
+const connections = [
+  // Weaver's connections
+  { from: 'weaver', to: 'dialogue-process', type: 'dataflow', label: 'Opens dialogue, provides topics' },
+  { from: 'weaver', to: 'multilogue-process', type: 'dataflow', label: 'Opens multilogue, responds between rounds' },
+  { from: 'weaver', to: 'persona-enrichment', type: 'dataflow', label: 'Requests creation / enrichment' },
+  { from: 'weaver', to: 'source-material', type: 'dataflow', label: 'Provides annotated sources' },
+
+  // Manju's connections
+  { from: 'manju', to: 'dialogue-process', type: 'moderation', label: 'Observes, intervenes when warranted' },
+  { from: 'manju', to: 'multilogue-process', type: 'moderation', label: 'Moderates rounds, detects basic assumptions' },
+  { from: 'manju', to: 'persona-enrichment', type: 'enrichment', label: 'Executes enrichment pipeline' },
+  { from: 'manju', to: 'candidate-logging', type: 'logging', label: 'Passive logging during all sessions' },
+
+  // Minds repo
+  { from: 'minds-repo', to: 'dialogue-process', type: 'dataflow', label: 'Mind deployed as thinking partner' },
+  { from: 'minds-repo', to: 'multilogue-process', type: 'dataflow', label: 'Multiple Minds deployed (cross-Mind isolation)' },
+  { from: 'minds-repo', to: 'persona-file', type: 'dataflow', label: 'Each Mind stored as cognitive portrait' },
+
+  // Dialogue process outputs
+  { from: 'dialogue-process', to: 'transcripts', type: 'dataflow', label: 'Transcript + notes + reflection saved' },
+  { from: 'dialogue-process', to: 'candidate-sources', type: 'feedback', label: 'Enrichment candidates from Mind reflection & Manju observations' },
+  { from: 'dialogue-process', to: 'persona-file', type: 'feedback', label: 'Section 11 data (relational hypotheses)' },
+
+  // Multilogue process outputs
+  { from: 'multilogue-process', to: 'transcripts', type: 'dataflow', label: 'Transcript + per-Mind reflections saved' },
+  { from: 'multilogue-process', to: 'candidate-sources', type: 'feedback', label: 'Enrichment candidates per Mind' },
+  { from: 'multilogue-process', to: 'persona-file', type: 'feedback', label: 'Section 11 data from live exchange' },
+
+  // Enrichment cycle
+  { from: 'enrichment-session', to: 'persona-file', type: 'enrichment', label: 'Two-phase integration into persona sections' },
+  { from: 'candidate-sources', to: 'enrichment-session', type: 'enrichment', label: 'Unprocessed entries trigger enrichment' },
+  { from: 'source-material', to: 'enrichment-session', type: 'dataflow', label: 'Annotated sources processed' },
+  { from: 'source-material', to: 'candidate-logging', type: 'logging', label: 'References logged during processing' },
+
+  // Candidate logging outputs
+  { from: 'candidate-logging', to: 'candidate-sources', type: 'logging', label: 'Entries appended to per-Mind log' },
+
+  // Test deployment
+  { from: 'enrichment-session', to: 'test-deployment', type: 'dataflow', label: 'Post-enrichment test offered' },
+  { from: 'persona-enrichment', to: 'test-deployment', type: 'dataflow', label: 'Post-creation test offered' },
+  { from: 'test-deployment', to: 'persona-file', type: 'feedback', label: 'Phenomenological assessment feeds adjustments' },
+
+  // Transcripts as knowledge source
+  { from: 'transcripts', to: 'minds-repo', type: 'feedback', label: 'Prior meetings = legitimate cross-Mind knowledge' },
+
+  // Skills govern processes
+  { from: 'dialogue-skill', to: 'dialogue-process', type: 'moderation', label: 'Protocol and sequence' },
+  { from: 'multilogue-skill', to: 'multilogue-process', type: 'moderation', label: 'Round structure and rules' },
+  { from: 'persona-enrichment', to: 'enrichment-session', type: 'moderation', label: 'Two-phase method and principles' },
+
+  // Manju self-development
+  { from: 'dialogue-process', to: 'manju', type: 'feedback', label: 'Self-observation feeds Manju\'s persona' },
+  { from: 'multilogue-process', to: 'manju', type: 'feedback', label: 'Moderating experience develops Manju' },
+];
+
+// Connection details per node
+const nodeDetails = {};
+connections.forEach(c => {
+  if (!nodeDetails[c.from]) nodeDetails[c.from] = { out: [], in: [] };
+  if (!nodeDetails[c.to]) nodeDetails[c.to] = { out: [], in: [] };
+  nodeDetails[c.from].out.push(c);
+  nodeDetails[c.to].in.push(c);
+});
+
+function getCenter(el) {
+  const wrap = document.getElementById('diagram');
+  const wr = wrap.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return {
+    x: r.left - wr.left + r.width / 2,
+    y: r.top - wr.top + r.height / 2
+  };
+}
+
+function getEdgePoint(el, targetCenter) {
+  const wrap = document.getElementById('diagram');
+  const wr = wrap.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const cx = r.left - wr.left + r.width / 2;
+  const cy = r.top - wr.top + r.height / 2;
+  const hw = r.width / 2 + 2;
+  const hh = r.height / 2 + 2;
+  const dx = targetCenter.x - cx;
+  const dy = targetCenter.y - cy;
+  if (dx === 0 && dy === 0) return { x: cx, y: cy };
+  const angle = Math.atan2(dy, dx);
+  const tanAngle = Math.abs(Math.tan(angle));
+  let ex, ey;
+  if (hw === 0 || tanAngle <= hh / hw) {
+    ex = cx + (dx >= 0 ? hw : -hw);
+    ey = cy + (dx >= 0 ? hw : -hw) * Math.tan(angle);
+  } else {
+    ey = cy + (dy >= 0 ? hh : -hh);
+    ex = cx + (dy >= 0 ? hh : -hh) / Math.tan(angle);
+  }
+  return { x: ex, y: ey };
+}
+
+function drawConnections() {
+  const svg = document.getElementById('svg');
+  const wrap = document.getElementById('diagram');
+  svg.setAttribute('width', wrap.scrollWidth);
+  svg.setAttribute('height', wrap.scrollHeight);
+
+  // Clear previous
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  // Define arrow markers
+  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+  const colors = {
+    feedback: '#d4a56a',
+    dataflow: '#6a9fd4',
+    moderation: '#8fd46a',
+    enrichment: '#d46a9f',
+    logging: '#9f6ad4'
+  };
+  Object.entries(colors).forEach(([type, color]) => {
+    const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+    marker.setAttribute('id', 'arrow-' + type);
+    marker.setAttribute('markerWidth', '8');
+    marker.setAttribute('markerHeight', '6');
+    marker.setAttribute('refX', '8');
+    marker.setAttribute('refY', '3');
+    marker.setAttribute('orient', 'auto');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M0,0 L8,3 L0,6 Z');
+    path.setAttribute('fill', color);
+    marker.appendChild(path);
+    defs.appendChild(marker);
+  });
+  svg.appendChild(defs);
+
+  connections.forEach(c => {
+    const fromEl = document.getElementById(c.from);
+    const toEl = document.getElementById(c.to);
+    if (!fromEl || !toEl) return;
+
+    const fromCenter = getCenter(fromEl);
+    const toCenter = getCenter(toEl);
+    const from = getEdgePoint(fromEl, toCenter);
+    const to = getEdgePoint(toEl, fromCenter);
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', from.x);
+    line.setAttribute('y1', from.y);
+    line.setAttribute('x2', to.x);
+    line.setAttribute('y2', to.y);
+    line.classList.add(c.type);
+    line.setAttribute('data-from', c.from);
+    line.setAttribute('data-to', c.to);
+    line.setAttribute('marker-end', 'url(#arrow-' + c.type + ')');
+    svg.appendChild(line);
+  });
+}
+
+function showDetail(nodeId) {
+  const node = document.getElementById(nodeId);
+  const label = node.getAttribute('data-label');
+  const detail = nodeDetails[nodeId] || { out: [], in: [] };
+
+  document.getElementById('detail-title').textContent = label;
+  let html = '';
+  if (detail.out.length) {
+    html += '<div style="margin-bottom:0.8rem"><strong style="color:#d4a56a; font-size:0.75rem;">AFFECTS:</strong></div>';
+    detail.out.forEach(c => {
+      const target = document.getElementById(c.to);
+      html += `<div><span class="conn-out">\u2192 ${target.getAttribute('data-label')}</span><span class="arrow">\u2014</span>${c.label}</div>`;
+    });
+  }
+  if (detail.in.length) {
+    html += '<div style="margin-top:0.8rem; margin-bottom:0.8rem"><strong style="color:#6a9fd4; font-size:0.75rem;">AFFECTED BY:</strong></div>';
+    detail.in.forEach(c => {
+      const source = document.getElementById(c.from);
+      html += `<div><span class="conn-in">\u2190 ${source.getAttribute('data-label')}</span><span class="arrow">\u2014</span>${c.label}</div>`;
+    });
+  }
+  document.getElementById('detail-body').innerHTML = html;
+  document.getElementById('detail').classList.add('visible');
+
+  // Highlight connected nodes and lines
+  const connectedIds = new Set([nodeId]);
+  const svg = document.getElementById('svg');
+  (detail.out || []).forEach(c => connectedIds.add(c.to));
+  (detail.in || []).forEach(c => connectedIds.add(c.from));
+
+  document.querySelectorAll('.node').forEach(n => {
+    if (!connectedIds.has(n.id)) n.classList.add('dimmed');
+    else n.classList.remove('dimmed');
+  });
+  svg.classList.add('highlighting');
+  svg.querySelectorAll('line').forEach(l => {
+    if (l.getAttribute('data-from') === nodeId || l.getAttribute('data-to') === nodeId) {
+      l.classList.add('highlighted');
+    } else {
+      l.classList.remove('highlighted');
+    }
+  });
+}
+
+function closeDetail() {
+  document.getElementById('detail').classList.remove('visible');
+  document.querySelectorAll('.node').forEach(n => n.classList.remove('dimmed'));
+  const svg = document.getElementById('svg');
+  svg.classList.remove('highlighting');
+  svg.querySelectorAll('line.highlighted').forEach(l => l.classList.remove('highlighted'));
+}
+
+// Attach click handlers
+document.querySelectorAll('.node').forEach(node => {
+  node.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showDetail(node.id);
+  });
+});
+
+// Click outside to close
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.node') && !e.target.closest('.detail-panel')) {
+    closeDetail();
+  }
+});
+
+// Draw on load and resize
+window.addEventListener('load', drawConnections);
+window.addEventListener('resize', drawConnections);
+</script>
+</body>
+</html>
